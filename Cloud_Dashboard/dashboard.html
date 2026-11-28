@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DustStation Matrix v1 — Environmental Telemetry Portal</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet">
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- Leaflet Maps -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    :root {
+      --bg-base: #070b14;
+      --bg-surface: #0f172a;
+      --bg-card: rgba(17, 25, 44, 0.82);
+      --bg-card-hover: rgba(24, 35, 60, 0.92);
+      --border-subtle: rgba(148, 163, 184, 0.12);
+      --border-highlight: rgba(56, 189, 248, 0.35);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent-cyan: #38bdf8;
+      --accent-blue: #3b82f6;
+      --accent-indigo: #6366f1;
+      --accent-emerald: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-rose: #f43f5e;
+      --accent-purple: #a855f7;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-glow: 0 10px 30px -10px rgba(0, 0, 0, 0.6), 0 0 20px -5px rgba(56, 189, 248, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(circle at 12% 15%, rgba(56, 189, 248, 0.08) 0%, transparent 35%),
+        radial-gradient(circle at 88% 10%, rgba(99, 102, 241, 0.08) 0%, transparent 35%),
+        radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.05) 0%, transparent 40%);
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.5;
+      padding-bottom: 48px;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Top Navigation Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: rgba(7, 11, 20, 0.85);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 14px 28px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent-cyan), var(--accent-indigo));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.35);
+      font-weight: 700;
+      font-size: 18px;
+      color: #fff;
+    }
+
+    .brand-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-subtitle {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .badge-version {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--accent-cyan);
+      font-weight: 600;
+    }
+
+    /* Connection & Auth Bar */
+    .conn-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .input-group {
+      display: flex;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 6px 12px;
+      gap: 8px;
+      transition: border-color 0.2s;
+    }
+
+    .input-group:focus-within {
+      border-color: var(--accent-cyan);
+    }
+
+    .input-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .input-field {
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      font-size: 13px;
+      outline: none;
+    }
+
+    .input-url {
+      width: 290px;
+    }
+
+    .input-token {
+      width: 130px;
+      font-weight: 600;
+      color: var(--accent-cyan);
+    }
+
+    .btn {
+      cursor: pointer;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+      color: #06101e;
+      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.28);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(56, 189, 248, 0.4);
+    }
+
+    .btn-secondary {
+      background: rgba(30, 41, 59, 0.8);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(51, 65, 85, 0.85);
+      border-color: rgba(148, 163, 184, 0.3);
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1480px;
+      margin: 24px auto 0;
+      padding: 0 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    /* Customer & Station Selector Strip */
+    .customer-strip {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      box-shadow: var(--shadow-glow);
+    }
+
+    .customer-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .customer-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .customer-name {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .station-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .station-pill {
+      cursor: pointer;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: all 0.2s ease;
+    }
+
+    .station-pill:hover {
+      border-color: rgba(56, 189, 248, 0.35);
+      background: rgba(30, 41, 59, 0.75);
+    }
+
+    .station-pill.active {
+      background: rgba(56, 189, 248, 0.12);
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.16);
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .status-dot.online {
+      background: var(--accent-emerald);
+      box-shadow: 0 0 10px var(--accent-emerald);
+      animation: pulse 2s infinite;
+    }
+
+    .status-dot.offline {
+      background: var(--text-muted);
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      50% {
+        opacity: 0.55;
+        transform: scale(1.18);
+      }
+    }
+
+    .station-pill-info {
+      display: flex;
+      flex-direction: column;
+      text-align: left;
+    }
+
+    .station-pill-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .station-pill-uid {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    /* Active Session Banner */
+    .session-banner {
+      background: linear-gradient(90deg, rgba(15, 23, 42, 0.92), rgba(23, 37, 84, 0.45));
+      border: 1px solid var(--border-subtle);
+      border-left: 4px solid var(--accent-cyan);
+      border-radius: var(--radius-md);
+      padding: 16px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .session-details {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .session-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .session-item-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .session-item-val {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: var(--shadow-glow);
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .kpi-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(148, 163, 184, 0.25);
+    }
+
+    .kpi-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .kpi-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+    }
+
+    .kpi-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    .badge-good {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .badge-mod {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+
+    .badge-high {
+      background: rgba(244, 63, 94, 0.15);
+      color: #fb7185;
+      border: 1px solid rgba(244, 63, 94, 0.3);
+    }
+
+    .badge-info {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .kpi-value-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .kpi-value {
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+    }
+
+    .kpi-unit {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .kpi-footer {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Charts & Map Split Layout */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 1100px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      box-shadow: var(--shadow-glow);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .panel-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .panel-subtitle {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .chart-box {
+      position: relative;
+      height: 290px;
+      width: 100%;
+    }
+
+    #stationMap {
+      height: 290px;
+      width: 100%;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      z-index: 1;
+      background: #0b1324;
+    }
+
+    /* Dark-mode styling for OpenStreetMap tiles (no API key needed) */
+    .dark-osm-tiles {
+      filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
+    }
+
+    /* Data Explorer Table */
+    .table-tabs {
+      display: flex;
+      gap: 8px;
+    }
+
+    .tab-btn {
+      cursor: pointer;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      padding: 7px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent-cyan);
+      border-color: var(--accent-cyan);
+    }
+
+    .table-wrapper {
+      overflow-x: auto;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      max-height: 380px;
+      overflow-y: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13px;
+    }
+
+    thead {
+      position: sticky;
+      top: 0;
+      background: #0b1324;
+      z-index: 2;
+    }
+
+    th {
+      padding: 12px 16px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    td {
+      padding: 11px 16px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.07);
+      color: var(--text-primary);
+    }
+
+    tbody tr:hover {
+      background: rgba(56, 189, 248, 0.05);
+    }
+
+    .status-toast {
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Top Navigation & API Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">DS</div>
+      <div>
+        <div class="brand-title">
+          DustStation Matrix
+          <span class="badge-version">v1.0 Cloud</span>
+        </div>
+        <div class="brand-subtitle">Particles Plus 9000 OEM &bull; Blues Notecard LTE &bull; AWS DynamoDB</div>
+      </div>
+    </div>
+
+    <div class="conn-bar">
+      <div class="input-group">
+        <span class="input-label">Lambda Query URL</span>
+        <input id="apiUrlInput" type="text" class="input-field input-url mono"
+          placeholder="https://xxxx.lambda-url.us-east-2.on.aws/" />
+      </div>
+      <div class="input-group">
+        <span class="input-label">Command URL</span>
+        <input id="cmdUrlInput" type="text" class="input-field input-url mono"
+          value="https://2dsa7j4iia3dk7zsiaf3jitxwi0vkyau.lambda-url.us-east-2.on.aws/" />
+      </div>
+      <div class="input-group">
+        <span class="input-label">Access Token</span>
+        <input id="tokenInput" type="text" class="input-field input-token mono" value="CUST-A-2026" />
+      </div>
+      <button class="btn btn-primary" onclick="fetchCloudData()">
+        <span>&#x21bb;</span> Sync Live Data
+      </button>
+      <button class="btn btn-secondary" onclick="exportCurrentCSV()">
+        <span>&#x2913;</span> Export CSV
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- Customer & Multi-Station Selector -->
+    <section class="customer-strip">
+      <div class="customer-meta">
+        <span class="customer-label">Authorized Customer Account</span>
+        <div class="customer-name">
+          <span id="custNameDisplay">Customer A Construction Corp</span>
+          <span id="connStatusBadge" class="kpi-badge badge-info">Snapshot Loaded</span>
+        </div>
+        <div class="status-toast" id="lastSyncText">
+          Showing verified DynamoDB snapshot for CUST-A-2026. Paste your DustStationQuery URL above for live updates.
+        </div>
+      </div>
+
+      <div class="station-tabs" id="stationTabsContainer">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- Active Session Metadata Banner -->
+    <section class="session-banner">
+      <div class="session-details">
+        <div class="session-item">
+          <span class="session-item-label">Deployment Name</span>
+          <span class="session-item-val" id="sessName">Station 1 - North Perimeter</span>
+        </div>
+        <div class="session-item">
+          <span class="session-item-label">Site Location</span>
+          <span class="session-item-val" id="sessLocation">Main Gate Excavation Area</span>
+        </div>
+        <div class="session-item">
+          <span class="session-item-label">Notecard Device UID</span>
+          <span class="session-item-val mono" id="sessDeviceUid">dev:351077454460133</span>
+        </div>
+        <div class="session-item">
+          <span class="session-item-label">Sampling Schedule</span>
+          <span class="session-item-val mono" id="sessSchedule">7s Pump / 300s Interval</span>
+        </div>
+        <div class="session-item">
+          <span class="session-item-label">Total Logged Records</span>
+          <span class="session-item-val mono" id="sessRecCount">7</span>
+        </div>
+        <div class="session-item">
+          <span class="session-item-label">Session Notes</span>
+          <span class="session-item-val" id="sessNotes" style="color: var(--text-secondary);">Initial bench and site
+            test deployment</span>
+        </div>
+      </div>
+
+      <!-- Remote Station Command Controls (Pushes to Notehub data.qi via DustStationCommand Lambda) -->
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+        <div class="input-group">
+          <span class="input-label">Interval (s)</span>
+          <input id="cmdIntervalInput" type="number" min="20" max="3600" step="10" value="300"
+                 class="input-field mono" style="width:72px; font-weight:600; color:var(--accent-cyan);" />
+        </div>
+        <button class="btn btn-primary" onclick="sendStationCommand({ interval_sec: Number(document.getElementById('cmdIntervalInput').value) })">
+          <span>&#x2191;</span> Push Interval
+        </button>
+        <button class="btn btn-secondary" onclick="sendStationCommand({ led: 'on' })" style="border-color:rgba(16,185,129,0.4); color:#34d399;">
+          LED ON
+        </button>
+        <button class="btn btn-secondary" onclick="sendStationCommand({ led: 'off' })" style="border-color:rgba(244,63,94,0.4); color:#fb7185;">
+          LED OFF
+        </button>
+        <button class="btn btn-secondary" onclick="sendStationCommand({ power_mode: 'live' })" style="border-color:rgba(56,189,248,0.45); color:#38bdf8;">
+          &#x26A1; Live Mode
+        </button>
+        <button class="btn btn-secondary" onclick="sendStationCommand({ power_mode: 'battery' })" style="border-color:rgba(168,85,247,0.45); color:#c084fc;">
+          &#x1F50B; Battery Saver
+        </button>
+        <span id="cmdStatusToast" class="mono" style="font-size:12px; color:var(--accent-cyan);"></span>
+      </div>
+    </section>
+
+    <!-- 6 KPI Cards -->
+    <section class="kpi-grid">
+      <!-- PM2.5 -->
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-title">PM2.5 Mass Conc.</span>
+          <span id="pm25Badge" class="kpi-badge badge-good">Good</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpiPm25" class="kpi-value mono">6.13</span>
+          <span class="kpi-unit">&mu;g/m&sup3;</span>
+        </div>
+        <div class="kpi-footer">
+          <span id="kpiPm25Avg">Session Avg: 7.58 &mu;g/m&sup3;</span>
+          <span class="mono" id="kpiRecNum">Rec #94</span>
+        </div>
+      </div>
+
+      <!-- PM10 -->
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-title">PM10 Mass Conc.</span>
+          <span id="pm10Badge" class="kpi-badge badge-good">Normal</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpiPm10" class="kpi-value mono">22.46</span>
+          <span class="kpi-unit">&mu;g/m&sup3;</span>
+        </div>
+        <div class="kpi-footer">
+          <span id="kpiPm10Peak">Peak: 53.02 &mu;g/m&sup3;</span>
+          <span class="mono">ISO 21501-4</span>
+        </div>
+      </div>
+
+      <!-- Particle Counts -->
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-title">Total Particle Counts</span>
+          <span class="kpi-badge badge-info">0.3–25 &mu;m</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpiCounts" class="kpi-value mono">17.49</span>
+          <span class="kpi-unit"># / cm&sup3;</span>
+        </div>
+        <div class="kpi-footer">
+          <span id="kpiCountsAvg">Avg: 17.86 #/cm&sup3;</span>
+          <span class="mono">Optical</span>
+        </div>
+      </div>
+
+      <!-- Pump Flow -->
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-title">Vacuum Pump Flow</span>
+          <span id="flowBadge" class="kpi-badge badge-good">1.20 LPM OK</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpiFlow" class="kpi-value mono">1200</span>
+          <span class="kpi-unit">mL/min</span>
+        </div>
+        <div class="kpi-footer">
+          <span id="kpiDur">Sample Duration: 7s</span>
+          <span class="mono">Target: 1200</span>
+        </div>
+      </div>
+
+      <!-- PID VOC Sensor -->
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-title">PID Isobutylene VOC</span>
+          <span class="kpi-badge badge-info" id="pidBadge">Simulated</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpiVoc" class="kpi-value mono">145.5</span>
+          <span class="kpi-unit">ppb</span>
+        </div>
+        <div class="kpi-footer">
+          <span id="kpiPidEnv">23.4&deg;C &bull; 45.2% RH</span>
+          <span class="mono" id="kpiVocPpm">0.146 ppm</span>
+        </div>
+      </div>
+
+      <!-- System & GPS Status -->
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-title">Hardware &amp; GPS Health</span>
+          <span id="errBadge" class="kpi-badge badge-good">0x00 No Faults</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpiCoords" class="kpi-value mono" style="font-size: 19px;">43.6555, -79.6614</span>
+        </div>
+        <div class="kpi-footer">
+          <span>Mississauga, ON</span>
+          <span class="mono" id="kpiStatusText">STOP Mode Ready</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Row 1: PM2.5 / PM10 Time-Series Chart + GPS Station Map -->
+    <section class="main-grid">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <div class="panel-title">Particulate Mass Concentration Trend (PM2.5 &amp; PM10)</div>
+            <div class="panel-subtitle">Real-time RS-485 Modbus RTU telemetry from Particles Plus 9000 OEM</div>
+          </div>
+        </div>
+        <div class="chart-box">
+          <canvas id="pmChart"></canvas>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <div class="panel-title">Station GPS Deployment Map</div>
+            <div class="panel-subtitle">Live coordinates reported by Blues Notecard (`best_lat`, `best_lon`)</div>
+          </div>
+        </div>
+        <div id="stationMap"></div>
+      </div>
+    </section>
+
+    <!-- Row 2: Particle Counts & Flow Stability Chart + Tabbed DynamoDB Table -->
+    <section class="main-grid">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <div class="panel-title">Telemetry Data Explorer (DynamoDB Tables)</div>
+            <div class="panel-subtitle">Inspect raw timestamped rows from DustStationData, PIDData, and SystemData</div>
+          </div>
+          <div class="table-tabs">
+            <button class="tab-btn active" id="tabBtnDust" onclick="switchTableTab('dust')">DustStationData</button>
+            <button class="tab-btn" id="tabBtnPid" onclick="switchTableTab('pid')">PIDData</button>
+            <button class="tab-btn" id="tabBtnSys" onclick="switchTableTab('sys')">SystemData</button>
+          </div>
+        </div>
+
+        <div class="table-wrapper">
+          <table id="telemetryTable">
+            <thead id="tableHead"></thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <div class="panel-title">Particle Concentration (#/cm&sup3;) &amp; Pump Flow (mL/min)</div>
+            <div class="panel-subtitle">Verifies constant 1200 mL/min vacuum regulation across samples</div>
+          </div>
+        </div>
+        <div class="chart-box">
+          <canvas id="countsFlowChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // INITIAL SNAPSHOT DATA (From Your Live CUST-A-2026 DynamoDB Query)
+    // =========================================================================
+    let dashboardData = {
+      "customer_name": "Customer A Construction Corp",
+      "access_token": "CUST-A-2026",
+      "station_count": 4,
+      "stations": [
+        {
+          "device_id": "dev:351077454460133",
+          "session": {
+            "device_id": "dev:351077454460133",
+            "last_seen": 1758644281,
+            "latest_lat": 43.6555,
+            "latest_lon": -79.6614,
+            "notesLocation": "Main Gate Excavation Area",
+            "notesName": "Station 1 - North Perimeter",
+            "notesNote": "Initial bench and site test deployment",
+            "record_count": 7,
+            "sample_duration_sec": 7,
+            "sample_interval_sec": 300,
+            "status": "active",
+            "session_start_time": 1763395200
+          },
+          "dust_data": [
+            { "rec": 88, "timestamp": 1758642415, "stm32_ts": 811957615, "pm2_5": 7.36, "pm10": 29.46, "counts": 21.0637, "flow": 1198, "dur_s": 7, "err": 0, "gps_lat": 43.6555, "gps_lon": -79.6614 },
+            { "rec": 89, "timestamp": 1758642726, "stm32_ts": 811957926, "pm2_5": 9.01, "pm10": 53.02, "counts": 18.0286, "flow": 1200, "dur_s": 7, "err": 0, "gps_lat": 43.6555, "gps_lon": -79.6614 },
+            { "rec": 90, "timestamp": 1758643037, "stm32_ts": 811958237, "pm2_5": 7.37, "pm10": 31.94, "counts": 17.1929, "flow": 1200, "dur_s": 7, "err": 0, "gps_lat": 43.6555, "gps_lon": -79.6614 },
+            { "rec": 91, "timestamp": 1758643348, "stm32_ts": 811958548, "pm2_5": 8.54, "pm10": 34.28, "counts": 16.1857, "flow": 1200, "dur_s": 7, "err": 0, "gps_lat": 43.6555, "gps_lon": -79.6614 },
+            { "rec": 92, "timestamp": 1758643659, "stm32_ts": 811958859, "pm2_5": 7.45, "pm10": 29.63, "counts": 17.7143, "flow": 1200, "dur_s": 7, "err": 0, "gps_lat": 43.6555, "gps_lon": -79.6614 },
+            { "rec": 93, "timestamp": 1758643970, "stm32_ts": 811959170, "pm2_5": 7.17, "pm10": 16.61, "counts": 17.3643, "flow": 1200, "dur_s": 7, "err": 0, "gps_lat": 43.6555, "gps_lon": -79.6614 },
+            { "rec": 94, "timestamp": 1758644281, "stm32_ts": 811959481, "pm2_5": 6.13, "pm10": 22.46, "counts": 17.4857, "flow": 1200, "dur_s": 7, "err": 0, "gps_lat": 43.6555, "gps_lon": -79.6614 }
+          ],
+          "pid_data": [
+            { "rec": 1, "timestamp": 1763395500, "voc_ppb": 145.5, "voc_ppm": 0.146, "pid_temp_c": 23.4, "pid_humidity_pct": 45.2, "lamp_status": 0, "err": 0, "gps_lat": 43.6532, "gps_lon": -79.3832 }
+          ],
+          "system_data": [
+            { "timestamp": 1758642415, "pump_flow_ml_min": 1198, "error_code": 0 },
+            { "timestamp": 1758642726, "pump_flow_ml_min": 1200, "error_code": 0 },
+            { "timestamp": 1758643037, "pump_flow_ml_min": 1200, "error_code": 0 },
+            { "timestamp": 1758643348, "pump_flow_ml_min": 1200, "error_code": 0 },
+            { "timestamp": 1758643659, "pump_flow_ml_min": 1200, "error_code": 0 },
+            { "timestamp": 1758643970, "pump_flow_ml_min": 1200, "error_code": 0 },
+            { "timestamp": 1758644281, "pump_flow_ml_min": 1200, "error_code": 0 }
+          ]
+        },
+        {
+          "device_id": "dev:860000000000002",
+          "session": { "device_id": "dev:860000000000002", "status": "inactive", "notesName": "Station 2 - South Gate", "notesLocation": "Not deployed", "record_count": 0 },
+          "dust_data": [], "pid_data": [], "system_data": []
+        },
+        {
+          "device_id": "dev:860000000000003",
+          "session": { "device_id": "dev:860000000000003", "status": "inactive", "notesName": "Station 3 - West Staging", "notesLocation": "Not deployed", "record_count": 0 },
+          "dust_data": [], "pid_data": [], "system_data": []
+        },
+        {
+          "device_id": "dev:860000000000004",
+          "session": { "device_id": "dev:860000000000004", "status": "inactive", "notesName": "Station 4 - East Boundary", "notesLocation": "Not deployed", "record_count": 0 },
+          "dust_data": [], "pid_data": [], "system_data": []
+        }
+      ]
+    };
+
+    let selectedStationIdx = 0;
+    let activeTableTab = 'dust';
+    let pmChartInstance = null;
+    let countsFlowChartInstance = null;
+    let leafletMap = null;
+    let leafletMarkers = [];
+
+    // Restore saved Query URL, Command URL & Token from localStorage if available
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedUrl = localStorage.getItem('dust_query_url');
+      const savedCmdUrl = localStorage.getItem('dust_cmd_url');
+      const savedToken = localStorage.getItem('dust_access_token');
+      if (savedUrl) document.getElementById('apiUrlInput').value = savedUrl;
+      if (savedCmdUrl) document.getElementById('cmdUrlInput').value = savedCmdUrl;
+      if (savedToken) document.getElementById('tokenInput').value = savedToken;
+
+      initMap();
+      renderAll();
+
+      // If URL was already saved previously, fetch live right away
+      if (savedUrl) {
+        fetchCloudData();
+      }
+    });
+
+    async function sendStationCommand(cmdObj) {
+      const cmdUrl = document.getElementById('cmdUrlInput').value.trim();
+      const token = document.getElementById('tokenInput').value.trim();
+      const station = dashboardData.stations[selectedStationIdx];
+      const toast = document.getElementById('cmdStatusToast');
+
+      if (!cmdUrl || !station) {
+        toast.textContent = "Missing Command URL or station";
+        return;
+      }
+
+      localStorage.setItem('dust_cmd_url', cmdUrl);
+      toast.style.color = "#fbbf24";
+      toast.textContent = "Sending to Notehub data.qi...";
+
+      try {
+        const params = new URLSearchParams({
+          token: token,
+          device_id: station.device_id
+        });
+        if (cmdObj.led !== undefined) params.set("led", cmdObj.led);
+        if (cmdObj.interval_sec !== undefined) params.set("interval_sec", cmdObj.interval_sec);
+        if (cmdObj.duration_sec !== undefined) params.set("duration_sec", cmdObj.duration_sec);
+        if (cmdObj.power_mode !== undefined) params.set("power_mode", cmdObj.power_mode);
+
+        const sep = cmdUrl.includes('?') ? '&' : '?';
+        const resp = await fetch(`${cmdUrl}${sep}${params.toString()}`);
+        const resJson = await resp.json();
+
+        if (!resp.ok || resJson.error) {
+          throw new Error(resJson.error || `HTTP ${resp.status}`);
+        }
+
+        toast.style.color = "#34d399";
+        toast.textContent = `Queued ${JSON.stringify(resJson.command_sent)} to data.qi!`;
+      } catch (err) {
+        toast.style.color = "#fb7185";
+        toast.textContent = `Command Error: ${err.message}`;
+      }
+    }
+
+    async function fetchCloudData() {
+      const rawUrl = document.getElementById('apiUrlInput').value.trim();
+      const token = document.getElementById('tokenInput').value.trim();
+      const badge = document.getElementById('connStatusBadge');
+      const statusText = document.getElementById('lastSyncText');
+
+      if (!rawUrl) {
+        statusText.textContent = "Please paste your DustStationQuery Lambda Function URL in the top bar first.";
+        return;
+      }
+
+      localStorage.setItem('dust_query_url', rawUrl);
+      localStorage.setItem('dust_access_token', token);
+
+      badge.textContent = "Syncing...";
+      badge.className = "kpi-badge badge-mod";
+
+      try {
+        const sep = rawUrl.includes('?') ? '&' : '?';
+        const target = `${rawUrl}${sep}token=${encodeURIComponent(token)}`;
+        const resp = await fetch(target);
+        const data = await resp.json();
+
+        if (!resp.ok || data.error) {
+          throw new Error(data.error || `HTTP ${resp.status}`);
+        }
+
+        dashboardData = data;
+        if (selectedStationIdx >= dashboardData.stations.length) {
+          selectedStationIdx = 0;
+        }
+
+        badge.textContent = "Live AWS Connected";
+        badge.className = "kpi-badge badge-good";
+        statusText.textContent = `Last synced from AWS DynamoDB at ${new Date().toLocaleTimeString()}`;
+
+        renderAll();
+      } catch (err) {
+        badge.textContent = "Sync Error";
+        badge.className = "kpi-badge badge-high";
+        statusText.textContent = `Could not reach Lambda URL: ${err.message}`;
+      }
+    }
+
+    function selectStation(idx) {
+      selectedStationIdx = idx;
+      renderAll();
+    }
+
+    function switchTableTab(tab) {
+      activeTableTab = tab;
+      document.getElementById('tabBtnDust').classList.toggle('active', tab === 'dust');
+      document.getElementById('tabBtnPid').classList.toggle('active', tab === 'pid');
+      document.getElementById('tabBtnSys').classList.toggle('active', tab === 'sys');
+      renderTable();
+    }
+
+    function formatTime(epochSec) {
+      if (!epochSec) return "—";
+      const d = new Date(epochSec * 1000);
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function formatDateTime(epochSec) {
+      if (!epochSec) return "—";
+      const d = new Date(epochSec * 1000);
+      return d.toLocaleString([], {
+        year: 'numeric', month: 'short', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+    }
+
+    function renderAll() {
+      document.getElementById('custNameDisplay').textContent = dashboardData.customer_name || "Customer";
+
+      // 1. Render Station Selector Pills
+      const tabsEl = document.getElementById('stationTabsContainer');
+      tabsEl.innerHTML = '';
+      dashboardData.stations.forEach((st, idx) => {
+        const isOnline = (st.session && st.session.status === 'active') || (st.dust_data && st.dust_data.length > 0);
+        const pill = document.createElement('button');
+        pill.className = `station-pill ${idx === selectedStationIdx ? 'active' : ''}`;
+        pill.onclick = () => selectStation(idx);
+        pill.innerHTML = `
+          <span class="status-dot ${isOnline ? 'online' : 'offline'}"></span>
+          <div class="station-pill-info">
+            <span class="station-pill-title">${st.session?.notesName || st.device_id}</span>
+            <span class="station-pill-uid mono">${st.device_id} &bull; ${(st.dust_data || []).length} recs</span>
+          </div>
+        `;
+        tabsEl.appendChild(pill);
+      });
+
+      const station = dashboardData.stations[selectedStationIdx];
+      if (!station) return;
+
+      const sess = station.session || {};
+      const dust = station.dust_data || [];
+      const pid = station.pid_data || [];
+
+      // 2. Render Session Banner
+      document.getElementById('sessName').textContent = sess.notesName || "Unconfigured";
+      document.getElementById('sessLocation').textContent = sess.notesLocation || "—";
+      document.getElementById('sessDeviceUid').textContent = station.device_id;
+      document.getElementById('sessSchedule').textContent =
+        `${sess.sample_duration_sec || 7}s Pump / ${sess.sample_interval_sec || 300}s Interval`;
+      document.getElementById('sessRecCount').textContent = sess.record_count ?? dust.length;
+      document.getElementById('sessNotes').textContent = sess.notesNote || "—";
+
+      // 3. Render KPIs
+      if (dust.length > 0) {
+        const latest = dust[dust.length - 1];
+        const avgPm25 = (dust.reduce((s, r) => s + Number(r.pm2_5 || 0), 0) / dust.length).toFixed(2);
+        const peakPm10 = Math.max(...dust.map(r => Number(r.pm10 || 0))).toFixed(2);
+        const avgCounts = (dust.reduce((s, r) => s + Number(r.counts || 0), 0) / dust.length).toFixed(2);
+
+        document.getElementById('kpiPm25').textContent = Number(latest.pm2_5).toFixed(2);
+        document.getElementById('kpiPm25Avg').textContent = `Session Avg: ${avgPm25} µg/m³`;
+        document.getElementById('kpiRecNum').textContent = `Rec #${latest.rec}`;
+
+        const pm25Badge = document.getElementById('pm25Badge');
+        if (latest.pm2_5 <= 12) {
+          pm25Badge.textContent = "Good"; pm25Badge.className = "kpi-badge badge-good";
+        } else if (latest.pm2_5 <= 35) {
+          pm25Badge.textContent = "Moderate"; pm25Badge.className = "kpi-badge badge-mod";
+        } else {
+          pm25Badge.textContent = "Elevated"; pm25Badge.className = "kpi-badge badge-high";
+        }
+
+        document.getElementById('kpiPm10').textContent = Number(latest.pm10).toFixed(2);
+        document.getElementById('kpiPm10Peak').textContent = `Peak: ${peakPm10} µg/m³`;
+
+        const pm10Badge = document.getElementById('pm10Badge');
+        if (latest.pm10 <= 50) {
+          pm10Badge.textContent = "Normal"; pm10Badge.className = "kpi-badge badge-good";
+        } else if (latest.pm10 <= 150) {
+          pm10Badge.textContent = "Moderate"; pm10Badge.className = "kpi-badge badge-mod";
+        } else {
+          pm10Badge.textContent = "High Dust"; pm10Badge.className = "kpi-badge badge-high";
+        }
+
+        document.getElementById('kpiCounts').textContent = Number(latest.counts).toFixed(2);
+        document.getElementById('kpiCountsAvg').textContent = `Avg: ${avgCounts} #/cm³`;
+
+        document.getElementById('kpiFlow').textContent = latest.flow;
+        document.getElementById('kpiDur').textContent = `Sample Duration: ${latest.dur_s}s`;
+
+        const errBadge = document.getElementById('errBadge');
+        if (!latest.err || latest.err === 0) {
+          errBadge.textContent = "0x00 No Faults";
+          errBadge.className = "kpi-badge badge-good";
+        } else {
+          errBadge.textContent = `Err 0x${Number(latest.err).toString(16).toUpperCase()}`;
+          errBadge.className = "kpi-badge badge-high";
+        }
+
+        const lat = latest.gps_lat ?? sess.latest_lat;
+        const lon = latest.gps_lon ?? sess.latest_lon;
+        document.getElementById('kpiCoords').textContent =
+          (lat && lon) ? `${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)}` : "No GPS Lock";
+      } else {
+        document.getElementById('kpiPm25').textContent = "—";
+        document.getElementById('kpiPm10').textContent = "—";
+        document.getElementById('kpiCounts').textContent = "—";
+        document.getElementById('kpiFlow').textContent = "—";
+        document.getElementById('kpiCoords').textContent = "Inactive";
+      }
+
+      if (pid.length > 0) {
+        const latestPid = pid[pid.length - 1];
+        document.getElementById('kpiVoc').textContent = Number(latestPid.voc_ppb).toFixed(1);
+        document.getElementById('kpiVocPpm').textContent = `${Number(latestPid.voc_ppm).toFixed(3)} ppm`;
+        document.getElementById('kpiPidEnv').textContent = `${latestPid.pid_temp_c}°C • ${latestPid.pid_humidity_pct}% RH`;
+      } else {
+        document.getElementById('kpiVoc').textContent = "—";
+        document.getElementById('kpiVocPpm').textContent = "—";
+        document.getElementById('kpiPidEnv').textContent = "No PID records";
+      }
+
+      // 4. Render Charts, Map & Table
+      renderCharts(dust);
+      updateMap(station);
+      renderTable();
+    }
+
+    function renderCharts(dust) {
+      const labels = dust.map(d => `Rec #${d.rec} (${formatTime(d.timestamp)})`);
+      const pm25Vals = dust.map(d => d.pm2_5);
+      const pm10Vals = dust.map(d => d.pm10);
+      const countVals = dust.map(d => d.counts);
+      const flowVals = dust.map(d => d.flow);
+
+      // Chart 1: PM2.5 and PM10
+      const ctx1 = document.getElementById('pmChart').getContext('2d');
+      if (pmChartInstance) pmChartInstance.destroy();
+
+      pmChartInstance = new Chart(ctx1, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'PM10 (µg/m³)',
+              data: pm10Vals,
+              borderColor: '#38bdf8',
+              backgroundColor: 'rgba(56, 189, 248, 0.14)',
+              borderWidth: 2.5,
+              pointRadius: 4,
+              pointBackgroundColor: '#38bdf8',
+              fill: true,
+              tension: 0.35
+            },
+            {
+              label: 'PM2.5 (µg/m³)',
+              data: pm25Vals,
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16, 185, 129, 0.14)',
+              borderWidth: 2.5,
+              pointRadius: 4,
+              pointBackgroundColor: '#10b981',
+              fill: true,
+              tension: 0.35
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { family: 'Inter', weight: '600' } } }
+          },
+          scales: {
+            x: { ticks: { color: '#64748b', maxRotation: 25 }, grid: { color: 'rgba(148, 163, 184, 0.08)' } },
+            y: { beginAtZero: true, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148, 163, 184, 0.08)' } }
+          }
+        }
+      });
+
+      // Chart 2: Counts & Flow
+      const ctx2 = document.getElementById('countsFlowChart').getContext('2d');
+      if (countsFlowChartInstance) countsFlowChartInstance.destroy();
+
+      countsFlowChartInstance = new Chart(ctx2, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Particle Counts (#/cm³)',
+              data: countVals,
+              borderColor: '#a855f7',
+              backgroundColor: 'rgba(168, 85, 247, 0.12)',
+              borderWidth: 2.5,
+              pointRadius: 4,
+              yAxisID: 'y',
+              fill: true,
+              tension: 0.35
+            },
+            {
+              label: 'Pump Flow (mL/min)',
+              data: flowVals,
+              borderColor: '#f59e0b',
+              borderDash: [5, 5],
+              borderWidth: 2,
+              pointRadius: 3,
+              yAxisID: 'y1',
+              fill: false,
+              tension: 0.2
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { family: 'Inter', weight: '600' } } }
+          },
+          scales: {
+            x: { ticks: { color: '#64748b', maxRotation: 25 }, grid: { color: 'rgba(148, 163, 184, 0.08)' } },
+            y: { position: 'left', ticks: { color: '#a855f7' }, grid: { color: 'rgba(148, 163, 184, 0.08)' } },
+            y1: { position: 'right', min: 1100, max: 1300, ticks: { color: '#f59e0b' }, grid: { drawOnChartArea: false } }
+          }
+        }
+      });
+    }
+
+    function initMap() {
+      leafletMap = L.map('stationMap').setView([43.6555, -79.6614], 15);
+
+      // Esri ArcGIS Tile Servers work 100% from local file:// URLs (no Referer header or API key needed)
+      // 1. Dark Street Map (Esri World Street Map with Dark Theme Filter)
+      const darkStreetLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        {
+          attribution: 'Tiles &copy; Esri',
+          maxZoom: 19,
+          className: 'dark-osm-tiles'
+        }
+      );
+
+      // 2. High-Res Satellite View (Esri World Imagery)
+      const satelliteLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {
+          attribution: 'Tiles &copy; Esri',
+          maxZoom: 19
+        }
+      );
+
+      // 3. Standard Light Street Map (Esri World Street Map)
+      const lightStreetLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        {
+          attribution: 'Tiles &copy; Esri',
+          maxZoom: 19
+        }
+      );
+
+      // Default to Dark Street Map and add a toggle control in the top-right corner of the map
+      darkStreetLayer.addTo(leafletMap);
+      L.control.layers(
+        {
+          "Dark Street Map": darkStreetLayer,
+          "Satellite Imagery": satelliteLayer,
+          "Light Street Map": lightStreetLayer
+        },
+        null,
+        { position: 'topright' }
+      ).addTo(leafletMap);
+    }
+
+    function updateMap(station) {
+      if (!leafletMap) return;
+      leafletMarkers.forEach(m => leafletMap.removeLayer(m));
+      leafletMarkers = [];
+
+      const dust = station.dust_data || [];
+      const sess = station.session || {};
+      const lat = (dust.length ? dust[dust.length - 1].gps_lat : null) ?? sess.latest_lat;
+      const lon = (dust.length ? dust[dust.length - 1].gps_lon : null) ?? sess.latest_lon;
+
+      if (lat && lon) {
+        const latest = dust.length ? dust[dust.length - 1] : {};
+        const marker = L.circleMarker([lat, lon], {
+          radius: 10,
+          fillColor: '#38bdf8',
+          color: '#ffffff',
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.9
+        }).addTo(leafletMap);
+
+        marker.bindPopup(`
+          <div style="font-family: Inter, sans-serif; color: #0f172a;">
+            <strong>${sess.notesName || station.device_id}</strong><br/>
+            <span>${sess.notesLocation || ''}</span><br/>
+            <hr style="margin:6px 0; border:0; border-top:1px solid #cbd5e1;"/>
+            <b>PM2.5:</b> ${latest.pm2_5 ?? '—'} &mu;g/m&sup3;<br/>
+            <b>PM10:</b> ${latest.pm10 ?? '—'} &mu;g/m&sup3;<br/>
+            <b>Coords:</b> ${Number(lat).toFixed(5)}, ${Number(lon).toFixed(5)}
+          </div>
+        `).openPopup();
+
+        leafletMarkers.push(marker);
+        leafletMap.setView([lat, lon], 14);
+      }
+    }
+
+    function renderTable() {
+      const station = dashboardData.stations[selectedStationIdx];
+      if (!station) return;
+
+      const thead = document.getElementById('tableHead');
+      const tbody = document.getElementById('tableBody');
+      tbody.innerHTML = '';
+
+      if (activeTableTab === 'dust') {
+        thead.innerHTML = `
+          <tr>
+            <th>Rec #</th>
+            <th>Timestamp</th>
+            <th>PM2.5 (&mu;g/m&sup3;)</th>
+            <th>PM10 (&mu;g/m&sup3;)</th>
+            <th>Counts (#/cm&sup3;)</th>
+            <th>Flow (mL/min)</th>
+            <th>Dur (s)</th>
+            <th>GPS Coordinates</th>
+            <th>Error</th>
+          </tr>
+        `;
+        const rows = [...(station.dust_data || [])].reverse();
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:#64748b;">No DustStationData records for this station yet.</td></tr>`;
+          return;
+        }
+        rows.forEach(r => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="mono">#${r.rec}</td>
+            <td class="mono">${formatDateTime(r.timestamp)}</td>
+            <td class="mono" style="color:#34d399; font-weight:600;">${Number(r.pm2_5).toFixed(2)}</td>
+            <td class="mono" style="color:#38bdf8; font-weight:600;">${Number(r.pm10).toFixed(2)}</td>
+            <td class="mono">${Number(r.counts).toFixed(4)}</td>
+            <td class="mono">${r.flow}</td>
+            <td class="mono">${r.dur_s}s</td>
+            <td class="mono">${r.gps_lat ? `${Number(r.gps_lat).toFixed(4)}, ${Number(r.gps_lon).toFixed(4)}` : '—'}</td>
+            <td class="mono"><span class="kpi-badge ${r.err ? 'badge-high' : 'badge-good'}">0x${Number(r.err || 0).toString(16).padStart(2, '0').toUpperCase()}</span></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } else if (activeTableTab === 'pid') {
+        thead.innerHTML = `
+          <tr>
+            <th>Rec #</th>
+            <th>Timestamp</th>
+            <th>VOC (ppb)</th>
+            <th>VOC (ppm)</th>
+            <th>PID Temp (&deg;C)</th>
+            <th>Humidity (%)</th>
+            <th>Lamp Status</th>
+            <th>GPS Coordinates</th>
+          </tr>
+        `;
+        const rows = [...(station.pid_data || [])].reverse();
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b;">No PIDData records for this station yet.</td></tr>`;
+          return;
+        }
+        rows.forEach(r => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="mono">#${r.rec}</td>
+            <td class="mono">${formatDateTime(r.timestamp)}</td>
+            <td class="mono" style="color:#38bdf8; font-weight:600;">${r.voc_ppb}</td>
+            <td class="mono">${r.voc_ppm}</td>
+            <td class="mono">${r.pid_temp_c}&deg;C</td>
+            <td class="mono">${r.pid_humidity_pct}%</td>
+            <td class="mono">${r.lamp_status === 0 ? 'OK' : r.lamp_status}</td>
+            <td class="mono">${r.gps_lat ? `${Number(r.gps_lat).toFixed(4)}, ${Number(r.gps_lon).toFixed(4)}` : '—'}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } else {
+        thead.innerHTML = `
+          <tr>
+            <th>Timestamp</th>
+            <th>Device ID</th>
+            <th>Pump Flow (mL/min)</th>
+            <th>Battery (V)</th>
+            <th>System Temp (&deg;C)</th>
+            <th>Cell Signal (Bars)</th>
+            <th>Error Code</th>
+          </tr>
+        `;
+        const rows = [...(station.system_data || [])].reverse();
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#64748b;">No SystemData records for this station yet.</td></tr>`;
+          return;
+        }
+        rows.forEach(r => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="mono">${formatDateTime(r.timestamp)}</td>
+            <td class="mono">${r.device_id}</td>
+            <td class="mono">${r.pump_flow_ml_min ?? '—'}</td>
+            <td class="mono">${r.battery_voltage ? `${r.battery_voltage} V` : '—'}</td>
+            <td class="mono">${r.system_temperature ? `${r.system_temperature}&deg;C` : '—'}</td>
+            <td class="mono">${r.cellular_bars ?? '—'}</td>
+            <td class="mono"><span class="kpi-badge ${r.error_code ? 'badge-high' : 'badge-good'}">0x${Number(r.error_code || 0).toString(16).padStart(2, '0').toUpperCase()}</span></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+    }
+
+    function exportCurrentCSV() {
+      const station = dashboardData.stations[selectedStationIdx];
+      if (!station || !station.dust_data || !station.dust_data.length) return;
+
+      const headers = ['rec', 'timestamp', 'pm2_5', 'pm10', 'counts', 'flow', 'dur_s', 'err', 'gps_lat', 'gps_lon'];
+      const csvRows = [headers.join(',')];
+      station.dust_data.forEach(r => {
+        csvRows.push(headers.map(h => r[h] ?? '').join(','));
+      });
+
+      const blob = new Blob([csvRows.join('\n')], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `DustStation_${station.device_id.replace(':', '_')}.csv`;
+      a.click();
+    }
+  </script>
+</body>
+
+</html>

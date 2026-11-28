@@ -152,7 +152,7 @@ void Enter_Stop_Mode(void)
 
     // 3. Turn off status LEDs and suspend SysTick
     HAL_GPIO_WritePin(LED_A_GPIO_Port, LED_A_Pin, GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(LED_B_GPIO_Port, LED_B_Pin, GPIO_PIN_RESET);
+    //HAL_GPIO_WritePin(LED_B_GPIO_Port, LED_B_Pin, GPIO_PIN_RESET);
     HAL_SuspendTick();
 
     // 4. Disable UART/IrDA NVIC interrupts while unpowered so line drops don't trigger false IRQs
@@ -266,23 +266,25 @@ void processInboundNotes(void)
     {
         // Retrieve and delete the next inbound note from data.qi
         J *get_req = NoteNewRequest("note.get");
-        if (get_req == NULL) return;
+        if (get_req == NULL) break;
 
         JAddStringToObject(get_req, "file", "data.qi");
         JAddBoolToObject(get_req, "delete", true);
 
         J *note_rsp = NoteRequestResponse(get_req);
-        if (note_rsp == NULL) return;
+        if (note_rsp == NULL) break;
 
         // If Notecard returns an error (e.g. "{no-note}" when queue is empty), stop looping
         if (NoteResponseError(note_rsp)) {
             NoteDeleteResponse(note_rsp);
-            return;
+            break;
         }
 
+        // Parsing Inbound (.qi) messages here
         J *inbound_body = JGetObject(note_rsp, "body");
-        if (inbound_body != NULL) {
-            /*
+        if (inbound_body != NULL)
+        {
+            // 1. Remote LED control from Dashboard ({"led": "on"} or {"led": "off"})
             const char *command = JGetString(inbound_body, "led");
             if (command != NULL) {
                 if (strcmp(command, "on") == 0) {
@@ -293,10 +295,74 @@ void processInboundNotes(void)
                     HAL_GPIO_WritePin(MULTI_GREEN_GPIO_Port, MULTI_GREEN_Pin, GPIO_PIN_RESET);
                 }
             }
-            */
-            // Add future inbound command parsing here
+
+            // 2. Remote Sample Interval update from Dashboard ({"interval_sec": 300})
+            int new_interval = JGetInt(inbound_body, "interval_sec");
+            if (new_interval >= 20 && new_interval <= 3600) {
+                SysState.sample_interval_sec = (uint32_t)new_interval;
+                SysState.next_sample_epoch = RTC_GetEpochSeconds() + SysState.sample_interval_sec;
+            }
+
+            // 3. Remote Power Mode switch from Dashboard ({"power_mode": "live"} or {"power_mode": "battery"})
+            const char *pwr_mode = JGetString(inbound_body, "power_mode");
+            if (pwr_mode != NULL) {
+                if (strcmp(pwr_mode, "live") == 0) {
+                    // Must turn off periodic GPS first so Notecard allows continuous cellular mode
+                    J *loc_off = NoteNewRequest("card.location.mode");
+                    if (loc_off != NULL) {
+                        JAddStringToObject(loc_off, "mode", "off");
+                        NoteRequest(loc_off);
+                    }
+
+                    J *mode_req = NoteNewRequest("hub.set");
+                    if (mode_req != NULL) {
+                        JAddStringToObject(mode_req, "product", "com.yahoo.nanogens:dust_station_matrix_v1");
+                        JAddStringToObject(mode_req, "mode", "continuous");
+                        JAddBoolToObject(mode_req, "sync", true);
+                        NoteRequest(mode_req);
+                    }
+
+                    // Immediately initiate continuous sync connection
+                    J *sync_now = NoteNewCommand("hub.sync");
+                    if (sync_now != NULL) {
+                        NoteRequest(sync_now);
+                    }
+
+                    // Turn LED_B solid ON to indicate Live Mode is active
+                    HAL_GPIO_WritePin(LED_B_GPIO_Port, LED_B_Pin, GPIO_PIN_SET);
+                } else if (strcmp(pwr_mode, "battery") == 0) {
+                    J *mode_req = NoteNewRequest("hub.set");
+                    if (mode_req != NULL) {
+                        JAddStringToObject(mode_req, "product", "com.yahoo.nanogens:dust_station_matrix_v1");
+                        JAddStringToObject(mode_req, "mode", "periodic");
+                        JAddNumberToObject(mode_req, "outbound", 0);
+                        JAddNumberToObject(mode_req, "inbound", 0);
+                        NoteRequest(mode_req);
+                    }
+
+                    // Re-enable periodic GPS location mode
+                    J *loc_on = NoteNewRequest("card.location.mode");
+                    if (loc_on != NULL) {
+                        JAddStringToObject(loc_on, "mode", "periodic");
+                        JAddNumberToObject(loc_on, "seconds", 300);
+                        NoteRequest(loc_on);
+                    }
+
+                    // Turn LED_B OFF to indicate Battery Saver Mode is active
+                    HAL_GPIO_WritePin(LED_B_GPIO_Port, LED_B_Pin, GPIO_PIN_RESET);
+                }
+            }
         }
         NoteDeleteResponse(note_rsp);
+    }
+
+    // Always re-arm the Notecard ATTN pin (PB5 -> LOW) after draining data.qi
+    J *rearm_req = NoteNewRequest("card.attn");
+    if (rearm_req != NULL) {
+        JAddStringToObject(rearm_req, "mode", "arm,rearm,files");
+        const char *filesToWatch[] = {"data.qi"};
+        JAddItemToObject(rearm_req, "files", JCreateStringArray(filesToWatch, 1));
+        NoteRequest(rearm_req);
     }
 }
 
